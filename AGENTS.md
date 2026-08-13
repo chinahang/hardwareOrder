@@ -41,3 +41,52 @@ Also registered as bare `db` → `./db/` in vite.config.ts (used in `connection.
 5. **Images served from `/images/:filename`** — files read from `data/images/` directory, 50MB body limit on API.
 6. **`App.tsx` imports `react-router-dom`** but the installed package is `react-router` v7 (which re-exports the DOM bindings). Both work.
 7. **`contracts/errors.ts`** provides typed error factory: `Errors.badRequest(msg)`, `.notFound(msg)`, etc. Returns `{ tag, status, message }` objects.
+8. **API errors must use `TRPCError`, not plain objects.** `contracts/errors.ts` plain objects cause HTTP 500. Use `new TRPCError({ code: "NOT_FOUND", message })` directly in routes.
+9. **Drizzle `findFirst()` needs `.sync()`** — it returns a query builder, not a result. Always chain `.sync()` (like `findMany` does).
+10. **Drizzle `$defaultFn` only runs on read, not insert.** Set `createdAt`/`updatedAt` explicitly in insert mutations.
+
+## API conventions
+
+Full API docs: `docs/api.md`
+
+### Calling tRPC endpoints
+
+- **Queries** (read): `GET /api/trpc/{path}?input={"json":{...}}`
+- **Mutations** (write): `POST /api/trpc/{path}` with body `{"json":{...}}`
+- Wrap payload in `{"json": ...}` for superjson transformer.
+- URL-encode the `input` query parameter.
+
+### Error codes
+
+| tRPC code | HTTP | Meaning |
+|-----------|------|---------|
+| `BAD_REQUEST` | 400 | Validation error, duplicate SKU |
+| `NOT_FOUND` | 404 | Product/image doesn't exist |
+| `INTERNAL_SERVER_ERROR` | 500 | Unexpected error |
+
+### Product fields
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `name` | string | yes | — | 品名 |
+| `sku` | string | yes | — | 货号 (unique) |
+| `spec` | string | no | `""` | 规格 |
+| `availablePieces` | number | no | `0` | 可用件数 |
+| `quantityPerPiece` | number | no | `1` | 每件数量 |
+| `costPrice` | number | no | `0` | 进价 |
+| `retailPrice` | number | no | `0` | 售价 |
+| `wholesalePrice` | number | no | `0` | 批发价 |
+| `shelfLocation` | string | no | `""` | 货架位置 |
+
+### Key endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `products.list` | GET | Search + pagination, returns products with images |
+| `products.get` | GET | Single product by ID with images |
+| `products.create` | POST | Create product (SKU must be unique) |
+| `products.update` | POST | Update product (all fields required) |
+| `products.delete` | POST | Delete product + cascade delete image files |
+| `products.toggleCostPrice` | POST | Toggle showCostPrice boolean |
+| `products.uploadImage` | POST | Upload image (base64), files stored in `data/images/` |
+| `products.deleteImage` | POST | Delete single image + file |
